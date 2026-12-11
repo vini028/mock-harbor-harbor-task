@@ -1,0 +1,7 @@
+﻿jobs_dir: jobs
+environment:
+  type: docker
+agents:
+  - name: oracle
+tasks:
+  - path: task

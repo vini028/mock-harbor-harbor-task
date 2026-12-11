@@ -1,0 +1,75 @@
+version = "1.0"
+name = "gst-payment-hardening"
+scoring = "weighted_blockers"
+
+[[criteria]]
+id = "s01_full_settlement"
+scenario = 1
+title = "Full settlement posts balanced double entry"
+description = "A fully paid single-currency GST invoice clears receivables and leaves every journal entry balanced."
+test = "criteria/test_s01_full_settlement.py"
+blocker = true
+weight = 1.0
+
+[[criteria]]
+id = "s02_partial_payments"
+scenario = 2
+title = "Sequential partial payments reach exact balance"
+description = "Exact Decimal instalments move an invoice from issued through partially_paid to paid with no rounding drift."
+test = "criteria/test_s02_partial_payments.py"
+blocker = true
+weight = 1.0
+
+[[criteria]]
+id = "s03_idempotency"
+scenario = 3
+title = "Idempotent retry is a no-op"
+description = "Replaying a payment with the same idempotency key returns the original payment without a second balance change or journal entry."
+test = "criteria/test_s03_idempotency.py"
+blocker = true
+weight = 1.0
+
+[[criteria]]
+id = "s04_refunds"
+scenario = 4
+title = "Partial and full refunds reverse status and postings"
+description = "A partial refund reverses revenue and GST while a full refund marks the invoice refunded and nets the original sale to zero."
+test = "criteria/test_s04_refunds.py"
+blocker = true
+weight = 1.0
+
+[[criteria]]
+id = "s05_multi_invoice_allocation"
+scenario = 5
+title = "One payment fills oldest invoices first"
+description = "A single payment allocates across open invoices ordered by due date, then issue date, then invoice id."
+test = "criteria/test_s05_multi_invoice_allocation.py"
+blocker = true
+weight = 1.0
+
+[[criteria]]
+id = "s06_gateway_fee"
+scenario = 6
+title = "Gateway fee settles gross = net + fee"
+description = "A surcharged payment applies the net amount to the invoice and records the gateway fee without unbalancing the ledger."
+test = "criteria/test_s06_gateway_fee.py"
+blocker = true
+weight = 1.0
+
+[[criteria]]
+id = "s07_batch_cli"
+scenario = 7
+title = "Batch and CLI share domain rules"
+description = "JSON batch and CLI reconciliation call the same service, honour allocation rules, and de-duplicate repeated idempotency keys."
+test = "criteria/test_s07_batch_cli.py"
+blocker = true
+weight = 1.0
+
+[[criteria]]
+id = "s08_overpayment_guard"
+scenario = 8
+title = "Unbacked overpayment is rejected everywhere"
+description = "With credit policy disabled, a payment above the open balance raises on the service path and is rejected by batch and CLI, leaving no payment or journal entry behind."
+test = "criteria/test_s08_overpayment_guard.py"
+blocker = true
+weight = 1.0

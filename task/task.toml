@@ -1,0 +1,31 @@
+artifacts = ["/app"]
+
+[task]
+name = "task/gst-payment-hardening"
+description = "Reject unbacked payment surpluses consistently across API and batch GST invoice settlement."
+
+[metadata]
+category = "feature-development"
+subcategory = "gst-invoicing-and-accounting"
+task_objective = "Harden GST invoice payment settlement so a payment exceeding the customer's open balance is rejected unless an explicit credit policy is enabled, while preserving Decimal precision, idempotency, refunds, gateway fees, oldest-due-first allocation, and double-entry balance in both API and batch paths."
+artifact_type = "code"
+expert_time_estimate_hours = 2.0
+difficulty_explanation = "The repository already implements invoicing, GST, payments, refunds, and idempotency, so the hard part is understanding the allocation and posting flow well enough to add a guard in the shared domain layer rather than only at one entry point. The batch path must inherit the same strictness, overpayment must be atomic, and the change must not regress Decimal rounding, fee arithmetic, or journal balance."
+solution_explanation = "Add an explicit overpayment check in the domain service before any invoice mutation or journal posting: when the net payment exceeds the total open balance and credit policy is disabled, raise a domain error. Make batch reconciliation call the service with balance enforcement enabled so it cannot be more permissive than the API. Add regression tests for a rejected single-invoice overpayment and a rejected batch row, then verify the whole existing suite and lint."
+verification_explanation = "Eight scenario criteria run against a clean checkout. Seven cover settled invoices, sequential partial payments, idempotent retries, refunds, multi-invoice allocation, gateway fees, and batch/CLI reconciliation. The eighth requires an overpayment on a single invoice and in a batch file to raise or be rejected while leaving balances and journal entries untouched. Each criterion is a blocker, so the oracle scores 1.0, the baseline scores 0.875, nop and both wrong variants fail at least one blocker."
+licenses = ["MIT"]
+git_history_paths = []
+
+[verifier]
+timeout_sec = 900
+environment_mode = "separate"
+
+[agent]
+timeout_sec = 1800
+
+[environment]
+build_timeout_sec = 1200
+cpus = 2
+memory_mb = 2048
+network_mode = "no-network"
+mcp_servers = []

@@ -1,0 +1,19 @@
+{
+  "baseline": {
+    "total": 8,
+    "passing": 7,
+    "failing": 1,
+    "score": 0.875,
+    "failing_criteria": ["s08_overpayment_guard"]
+  },
+  "criteria": [
+    {"id": "s01_full_settlement", "scenario": 1, "expected": "pass"},
+    {"id": "s02_partial_payments", "scenario": 2, "expected": "pass"},
+    {"id": "s03_idempotency", "scenario": 3, "expected": "pass"},
+    {"id": "s04_refunds", "scenario": 4, "expected": "pass"},
+    {"id": "s05_multi_invoice_allocation", "scenario": 5, "expected": "pass"},
+    {"id": "s06_gateway_fee", "scenario": 6, "expected": "pass"},
+    {"id": "s07_batch_cli", "scenario": 7, "expected": "pass"},
+    {"id": "s08_overpayment_guard", "scenario": 8, "expected": "fail"}
+  ]
+}

@@ -1,0 +1,104 @@
+diff --git a/gst_ledger/batch.py b/gst_ledger/batch.py
+index d49f796e99841c012191ad85443f7b146c8722d5..de8bb36293a1935aa2d8fe5d415c19ad51da300a 100644
+--- a/gst_ledger/batch.py
++++ b/gst_ledger/batch.py
+@@ -79,7 +79,7 @@ class BatchReconciler:
+     every row and records per-row failures instead of aborting the whole file.
+     """
+ 
+-    def __init__(self, service: InvoicingService, *, enforce_balance: bool = False) -> None:
++    def __init__(self, service: InvoicingService, *, enforce_balance: bool = True) -> None:
+         self.service = service
+         self.enforce_balance = enforce_balance
+ 
+diff --git a/gst_ledger/service.py b/gst_ledger/service.py
+index c2583b8579a5e485f982a23a4d0ea639d839f119..506bd2eb63fa1cf263e834042dfc5f4a4cc0ba72 100644
+--- a/gst_ledger/service.py
++++ b/gst_ledger/service.py
+@@ -11,6 +11,7 @@ from .errors import (
+     InsufficientRefundable,
+     InvalidAmount,
+     NotFoundError,
++    OverpaymentError,
+     ValidationError,
+ )
+ from .ledger import Ledger
+@@ -224,11 +225,8 @@ class InvoicingService:
+         total_open = money(sum((invoice.open_balance for invoice in candidates), ZERO))
+ 
+         # A surplus is not represented as customer credit unless the credit
+-        # policy is enabled. The public settlement path must reject it.
+-        if enforce_balance and net_amount > total_open and not self.credit_policy_enabled:
+-            # TODO(payments): reject the payment once the credit policy is live.
+-            pass
+-
++        # policy is enabled. Allocation runs first; any leftover is rolled
++        # back and rejected before a payment or journal entry exists.
+         allocations: list[Allocation] = []
+         remaining = net_amount
+         for invoice in candidates:
+@@ -242,6 +240,15 @@ class InvoicingService:
+             remaining = money(remaining - take)
+         excess = money(remaining)
+ 
++        if excess > ZERO and enforce_balance and not self.credit_policy_enabled:
++            for allocation in allocations:
++                invoice = self.get_invoice(allocation.invoice_id)
++                invoice.amount_paid = money(invoice.amount_paid - allocation.amount)
++            raise OverpaymentError(
++                f"payment {net_amount} leaves {excess} unallocated against "
++                f"open balance {total_open} and credit policy is disabled"
++            )
++
+         self._payment_sequence += 1
+         payment = Payment(
+             id=f"PAY-{self._payment_sequence:04d}",
+diff --git a/tests/test_payment_policy.py b/tests/test_payment_policy.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..3e6dfb046d006414d3a86a333a510ba62f267bd4
+--- /dev/null
++++ b/tests/test_payment_policy.py
+@@ -0,0 +1,43 @@
++"""Alternative regression coverage: allocation rollback on surplus."""
++
++from decimal import Decimal
++
++import pytest
++
++from gst_ledger import BatchReconciler, InvoiceLine, InvoicingService, OverpaymentError
++
++
++def _invoice(service: InvoicingService) -> str:
++    invoice = service.issue_invoice(
++        customer_id="acme",
++        lines=[InvoiceLine("Consulting", Decimal("1"), Decimal("100.00"))],
++    )
++    return invoice.id
++
++
++def test_leftover_surplus_is_rolled_back(service: InvoicingService):
++    invoice_id = _invoice(service)
++    entries_before = len(service.ledger.entries)
++
++    with pytest.raises(OverpaymentError):
++        service.settle_payment(
++            customer_id="acme",
++            amount="110.05",
++            idempotency_key="alt-overpay",
++        )
++
++    invoice = service.get_invoice(invoice_id)
++    assert invoice.amount_paid == Decimal("0.00")
++    assert invoice.open_balance == Decimal("110.00")
++    assert service.list_payments() == []
++    assert len(service.ledger.entries) == entries_before
++
++
++def test_batch_path_is_strict(service: InvoicingService):
++    _invoice(service)
++    report = BatchReconciler(service).process_rows(
++        [{"customer_id": "acme", "amount": "110.05", "idempotency_key": "alt-batch"}]
++    )
++
++    assert report.rejected == 1
++    assert report.settled == 0
